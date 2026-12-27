@@ -166,6 +166,17 @@ La imagen se envía al proveedor de `MODEL` (`CONFIG.py`), que tiene que aceptar
 imágenes. No se guarda en Postgres: ULU la tiene presente hasta abrir una sesión
 nueva y en la transcripción queda como `[imagen]`.
 
+### Audios
+
+En Telegram puedes mandar una nota de voz o un archivo de audio (hasta 10 minutos y
+20 MB). ULU responde primero con `🎤` y lo que entendió, y luego actúa sobre ese texto,
+que es lo que queda en la transcripción y la memoria. El audio no se guarda.
+
+El motor depende de `MODEL` (`CONFIG.py`): con `gemini/...` se envía a la API de Gemini
+(el audio sale a Google); con cualquier otro se transcribe en local con `faster-whisper`
+en CPU (`WHISPER_MODEL`, por defecto `small`), que descarga el modelo (~500 MB) con el
+primer audio.
+
 ### Archivos desde ULU
 
 La instrucción del agente incluye la ruta absoluta del proyecto, y tres tools

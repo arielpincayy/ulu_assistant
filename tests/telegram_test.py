@@ -374,6 +374,42 @@ with contextlib.redirect_stderr(log):
 assert images == [] and sent == ["No pude descargar la imagen."]
 assert "secreto" not in log.getvalue()
 
+# Audios: se transcriben y el agente recibe el texto.
+from agent import audio as audio_module
+
+voice = {"file_id": "v", "duration": 3}
+
+
+def run_voice(message, unlocked=True, **transcribe):
+    with patch.object(audio_module, "transcribe", **(transcribe or {"return_value": "/salir ya"})):
+        return run_media(message, unlocked=unlocked)
+
+
+run_voice(media(voice=voice))
+assert images == [("/salir ya", None)] and sent == ["🎤 /salir ya", "respuesta"]
+assert telegram_bot.unlocked is True  # lo dictado no se ejecuta como comando
+
+run_voice(media(caption="resume", audio={**voice, "mime_type": "audio/mpeg"}))
+assert images == [("resume\n/salir ya", None)]
+
+get = run_voice(media(voice=voice), unlocked=False)
+assert images == [] and "clave" in sent[0]
+get.assert_not_called()
+
+for attached, motivo in (({"duration": 601}, "dura más"), ({"file_size": 10**8}, "supera")):
+    get = run_voice(media(voice={**voice, **attached}))
+    assert images == [] and motivo in sent[0]
+    get.assert_not_called()
+
+run_voice(media(voice=voice), return_value="")
+assert images == [] and sent == ["No entendí nada en el audio."]
+
+log = io.StringIO()
+with contextlib.redirect_stderr(log):
+    run_voice(media(voice=voice), side_effect=RuntimeError("dictado"))
+assert images == [] and sent == ["No pude transcribir el audio."]
+assert "dictado" not in log.getvalue()
+
 # Markdown → HTML de Telegram, con escape de HTML crudo.
 assert telegram_bot.render_html("**hola** y `x < 1`") == "<b>hola</b> y <code>x &lt; 1</code>"
 assert telegram_bot.render_html("# Título") == "<b>Título</b>"

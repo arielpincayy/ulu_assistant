@@ -13,3 +13,5 @@ celery
 redis
 markdown-pdf
 markdown-it-py
+faster-whisper
+av<19  # PyAV 19 rompe faster-whisper 1.2.1

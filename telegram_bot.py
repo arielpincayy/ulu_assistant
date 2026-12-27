@@ -29,7 +29,7 @@ POLL_TIMEOUT = 25
 MAX_LENGTH = 4000
 HELP = (
     "Soy ULU, tu asistente. Pídeme crear, consultar, editar o borrar recordatorios, "
-    "buscar en la web o delegar una tarea de código. También puedo ver las fotos que me mandes. Envía /new_session para cerrar "
+    "buscar en la web o delegar una tarea de código. También puedo ver las fotos que me mandes y entender tus notas de voz. Envía /new_session para cerrar "
     "esta conversación y empezar otra, o /salir para bloquear el chat."
 )
 unlocked = False
@@ -194,6 +194,24 @@ def _attached_image(message: dict) -> dict | None:
     return document if str(document.get("mime_type", "")).startswith("image/") else None
 
 
+def _download(file_id: str, limit: int, failed: str, too_big: str) -> bytes:
+    """Descarga un adjunto. ValueError lleva el motivo que se le muestra al usuario."""
+    info = _call("getFile", file_id=file_id)
+    if not info or not info.get("file_path"):
+        raise ValueError(failed)
+    try:
+        response = requests.get(
+            f"https://api.telegram.org/file/bot{TOKEN}/{info['file_path']}", timeout=60
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:  # solo el tipo: la URL lleva el token
+        print(f"Telegram: descarga: {type(exc).__name__}", file=sys.stderr)
+        raise ValueError(failed) from None
+    if len(response.content) > limit:
+        raise ValueError(too_big)
+    return response.content
+
+
 def download_image(attached: dict) -> tuple[bytes, str]:
     """Descarga la imagen. ValueError lleva el motivo que se le muestra al usuario."""
     mime = attached["mime_type"]
@@ -202,20 +220,37 @@ def download_image(attached: dict) -> tuple[bytes, str]:
         raise ValueError("Solo acepto imágenes JPEG, PNG, WebP o GIF.")
     if (attached.get("file_size") or 0) > CONFIG.MAX_IMAGE_BYTES:
         raise ValueError(too_big)
-    info = _call("getFile", file_id=attached["file_id"])
-    if not info or not info.get("file_path"):
-        raise ValueError("No pude descargar la imagen.")
-    try:
-        response = requests.get(
-            f"https://api.telegram.org/file/bot{TOKEN}/{info['file_path']}", timeout=60
-        )
-        response.raise_for_status()
-    except requests.RequestException as exc:  # solo el tipo: la URL lleva el token
-        print(f"Telegram: descarga: {type(exc).__name__}", file=sys.stderr)
-        raise ValueError("No pude descargar la imagen.") from None
-    if len(response.content) > CONFIG.MAX_IMAGE_BYTES:
+    data = _download(attached["file_id"], CONFIG.MAX_IMAGE_BYTES, "No pude descargar la imagen.", too_big)
+    return data, mime
+
+
+def _attached_audio(message: dict) -> dict | None:
+    """La nota de voz, el audio o el documento de audio del mensaje, si trae."""
+    audio = message.get("voice") or message.get("audio")
+    if audio:
+        return {**audio, "mime_type": audio.get("mime_type") or "audio/ogg"}
+    document = message.get("document") or {}
+    return document if str(document.get("mime_type", "")).startswith("audio/") else None
+
+
+def transcribe_audio(attached: dict) -> str:
+    """Descarga y transcribe el audio. ValueError lleva el motivo que se le muestra al usuario."""
+    too_big = f"El audio supera los {CONFIG.MAX_AUDIO_BYTES // 1024 // 1024} MB."
+    if (attached.get("duration") or 0) > CONFIG.MAX_AUDIO_SECONDS:
+        raise ValueError(f"El audio dura más de {CONFIG.MAX_AUDIO_SECONDS // 60} minutos.")
+    if (attached.get("file_size") or 0) > CONFIG.MAX_AUDIO_BYTES:
         raise ValueError(too_big)
-    return response.content, mime
+    data = _download(attached["file_id"], CONFIG.MAX_AUDIO_BYTES, "No pude descargar el audio.", too_big)
+    from agent.audio import transcribe
+
+    try:
+        text = transcribe(data, attached["mime_type"])
+    except Exception as exc:  # solo el tipo: el error puede incluir lo dictado
+        print(f"Telegram: transcripción: {type(exc).__name__}", file=sys.stderr)
+        raise ValueError("No pude transcribir el audio.") from None
+    if not text:
+        raise ValueError("No entendí nada en el audio.")
+    return text
 
 
 async def _start_new_session(chat_id: int, new_session) -> None:
@@ -255,7 +290,8 @@ async def handle(update: dict, ask, new_session=None) -> None:
         return
     attached = _attached_image(message)
     text = (message.get("text") or (attached and message.get("caption")) or "").strip()
-    if not text and not attached:
+    audio = _attached_audio(message)
+    if not text and not attached and not audio:
         return
     if text == "/clave" or text.startswith("/clave "):
         if message.get("message_id"):
@@ -295,6 +331,15 @@ async def handle(update: dict, ask, new_session=None) -> None:
         send_telegram(HELP, record=True)
         return
     _call("sendChatAction", chat_id=chat_id, action="typing")
+    if audio:
+        try:
+            said = await asyncio.to_thread(transcribe_audio, audio)
+        except ValueError as exc:
+            send_telegram(str(exc), record=True)
+            return
+        # Se muestra antes de actuar: ULU ejecuta herramientas sobre lo que entendió.
+        send_telegram(f"🎤 {said}", record=True)
+        text = f"{(message.get('caption') or '').strip()}\n{said}".strip()
     extra = []
     if attached:
         try:

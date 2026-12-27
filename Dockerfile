@@ -1,6 +1,6 @@
 # API/agente y bot de Telegram (misma imagen). Las tools del PC no corren aquí.
 FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1 XDG_STATE_HOME=/state
+ENV PYTHONUNBUFFERED=1 XDG_STATE_HOME=/state HF_HOME=/state/huggingface
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
