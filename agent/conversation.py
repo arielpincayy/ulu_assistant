@@ -37,6 +37,7 @@ class Conversation:
         self.session_id = ""
         self.agent: Agent | None = None
         self.runner = None
+        self.image_runner = None
         self._lock: asyncio.Lock | None = None
         self._lock_loop = None
         self._seen: set[int] = set()  # recuerdos que la sesión ya tiene en su historial
@@ -56,8 +57,11 @@ class Conversation:
         session_id = uuid.uuid4().hex
         agent = create_ulu_agent()
         runner = await agent.initialize(session_id, self.user_id)
+        # Mismo session_service y sesión: los dos modelos comparten el historial.
+        image_runner = await agent.initialize(session_id, self.user_id, vision=True)
         self.agent = agent
         self.runner = runner
+        self.image_runner = image_runner
         self.session_id = session_id
         self._seen = set()
         self._recent = []
@@ -78,7 +82,7 @@ class Conversation:
             context = await self._recall(text)
             forget_calls = memory.forget_calls
             memory.quotes.clear()
-            answer = await Agent.ask(context + text, self.runner, self.session_id, self.user_id, **extra)
+            answer = await Agent.ask(context + text, self.image_runner if image else self.runner, self.session_id, self.user_id, **extra)
             reply = memory.insert_quotes(answer)
             sent, message_id = await self._append(stored, reply)
             if memory.forget_calls != forget_calls:

@@ -4,6 +4,8 @@ Prototipo en Python GTK3 + WebKitGTK 4.1. El personaje y su animación siguen en
 HTML/CSS/JavaScript; `gtk-layer-shell` crea una superficie Wayland anclada,
 transparente y sin barra de título.
 
+Todo lo que ULU puede hacer y su arquitectura están en [`docs/ulu.md`](docs/ulu.md).
+
 ## Ejecutar
 
 ```sh
@@ -135,6 +137,11 @@ El modelo del agente se elige con `MODEL` en `CONFIG.py`: `openai/<modelo>`
 usa la API compatible con OpenAI (`OPENAI_API_KEY` y `OPENAI_BASE_URL`) y
 `gemini/<modelo>` usa la API de Gemini (`GEMINI_API_KEY` o `GOOGLE_API_KEY`).
 
+Los mensajes con imagen los responde `IMAGE_MODEL`, con la misma sintaxis, que puede
+ser de otro proveedor: define en `.env` `IMAGE_API_KEY` y, para `openai/...`,
+`IMAGE_BASE_URL` (las dos, o la clave se enviaría a la URL de texto). Si quedan vacías
+se usan las variables de texto. Para usar un solo modelo, repite el valor de `MODEL`.
+
 ## Memoria
 
 ULU recuerda entre conversaciones (ver `docs/memoria.md`). Usa el servicio `ollama` con el
@@ -162,9 +169,11 @@ Telegram envía una foto (o la imagen como archivo), con o sin texto. Se admite
 una imagen JPEG, PNG, WebP o GIF de hasta 5 MB por mensaje. `POST /chat` la
 recibe en `image` como data URL (`data:image/png;base64,...`).
 
-La imagen se envía al proveedor de `MODEL` (`CONFIG.py`), que tiene que aceptar
-imágenes. No se guarda en Postgres: ULU la tiene presente hasta abrir una sesión
-nueva y en la transcripción queda como `[imagen]`.
+La imagen se envía al proveedor de `IMAGE_MODEL` (`CONFIG.py`), que tiene que aceptar
+imágenes y tools; también recibe el historial de la sesión. `MODEL` nunca la recibe: en
+los turnos de texto solo conoce lo que se respondió sobre ella. No se guarda en
+Postgres: el modelo de imágenes la tiene presente hasta abrir una sesión nueva y en la
+transcripción queda como `[imagen]`.
 
 ### Audios
 

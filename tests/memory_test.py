@@ -29,16 +29,18 @@ async def fake_remember(time, text, session_id, message_id, recent):
 
 
 imagenes = []
+runners = []
 
 
 class FakeAgent:
-    async def initialize(self, session_id=None, user_id=None):
-        return "runner"
+    async def initialize(self, session_id=None, user_id=None, vision=False):
+        return "image_runner" if vision else "runner"
 
 
 async def fake_ask(text, runner, session_id=None, user_id=None, image=None):
     preguntas.append(text)
     imagenes.append(image)
+    runners.append(runner)
     if "cítame" in text:
         conv.memory.quotes.append("> texto antiguo")
         return "aquí: [[cita1]]"
@@ -113,6 +115,7 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
     foto = object()
     asyncio.run(c.ask("", foto))
     assert imagenes[-1] is foto and preguntas[-1].endswith("¿Qué ves en esta imagen?")
+    assert runners[-1] == "image_runner" and runners[-2] == "runner"
     assert filas[-1]["user"] == "[imagen]"
 
     async def con_texto():

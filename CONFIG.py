@@ -1,7 +1,10 @@
 APP_NAME = "agente_demo"
 USER_ID = "usuario"
 SESSION_ID = "sesion_demo"
-MODEL = "openai/mimo-v2.6-flash:free"  # tiene que aceptar imágenes
+MODEL = "openai/deepseek-v4.1-flash:free"  # texto, memoria y audio
+# Responde los mensajes con imagen: tiene que aceptar imágenes y tools.
+# Clave y URL propias en .env (IMAGE_API_KEY, IMAGE_BASE_URL).
+IMAGE_MODEL = "openai/mimo-v2.6-flash:free"
 # Imágenes que se pueden enviar por el chat (escritorio y Telegram).
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
